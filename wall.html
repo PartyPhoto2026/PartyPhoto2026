@@ -86,34 +86,34 @@ header h1 {
   text-align: center;
 }
 
-/* SCHERMATA FOTO GRANDE */
+/* FOTO ANIMATA */
 
-#fullscreen {
+#photoStage {
   position: fixed;
-  inset: 0;
   z-index: 10;
-  background: #000;
   display: none;
-  align-items: center;
-  justify-content: center;
-  opacity: 0;
+  overflow: hidden;
+  background: transparent;
+  border-radius: 9px;
+
+  transition:
+    left 2s cubic-bezier(.22,.61,.36,1),
+    top 2s cubic-bezier(.22,.61,.36,1),
+    width 2s cubic-bezier(.22,.61,.36,1),
+    height 2s cubic-bezier(.22,.61,.36,1),
+    background-color 2s ease,
+    border-radius 2s ease;
 }
 
-#fullscreen.show {
-  display: flex;
-  animation: photoOpen 0.8s ease forwards;
+#photoStage.active {
+  display: block;
 }
 
-#fullscreen.closing {
-  display: flex;
-  animation: photoClose 0.8s ease forwards;
-}
-
-#bigPhoto {
+#photoStage img {
   width: 100%;
   height: 100%;
+  display: block;
   object-fit: contain;
-  transform: scale(1);
 }
 
 #message {
@@ -128,7 +128,13 @@ header h1 {
   color: #f3dfaa;
   background: rgba(15,35,25,.85);
   border-bottom: 2px solid #b99a55;
+  opacity: 0;
+  transition: opacity .7s ease;
   pointer-events: none;
+}
+
+#photoStage.expanded #message {
+  opacity: 1;
 }
 
 #status {
@@ -139,35 +145,6 @@ header h1 {
   color: #aaa;
   font-size: 11px;
   pointer-events: none;
-}
-
-/* ANIMAZIONI */
-
-@keyframes photoOpen {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-@keyframes photoClose {
-  from {
-    opacity: 1;
-  }
-  to {
-    opacity: 0;
-  }
-}
-
-@keyframes photoZoom {
-  from {
-    transform: scale(1);
-  }
-  to {
-    transform: scale(1.06);
-  }
 }
 
 :fullscreen header {
@@ -191,7 +168,7 @@ header h1 {
   <div id="empty">Le vostre foto appariranno qui ❤️</div>
 </main>
 
-<div id="fullscreen">
+<div id="photoStage">
   <img id="bigPhoto" alt="Foto della festa">
   <div id="message">🎄 Buon Natale da Bar la Plaza 🎄</div>
 </div>
@@ -212,9 +189,13 @@ const SUPABASE_KEY =
 const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
 
 const gallery = document.getElementById("gallery");
-const fullscreen = document.getElementById("fullscreen");
+const photoStage = document.getElementById("photoStage");
 const bigPhoto = document.getElementById("bigPhoto");
 const status = document.getElementById("status");
+
+const OPEN_TIME = 2000;
+const HOLD_TIME = 16000;
+const CLOSE_TIME = 2000;
 
 let photos = [];
 let nextIndex = 0;
@@ -222,11 +203,15 @@ let currentPhotoId = null;
 let refreshRunning = false;
 let slideshowStarted = false;
 let slideshowTimer = null;
+let tileMap = new Map();
+let animationRunning = false;
+let currentOrigin = null;
 
 /* GRIGLIA DINAMICA */
 
 function renderGallery() {
   gallery.innerHTML = "";
+  tileMap.clear();
 
   if (photos.length === 0) {
     const empty = document.createElement("div");
@@ -263,10 +248,12 @@ function renderGallery() {
 
     tile.appendChild(img);
     gallery.appendChild(tile);
+
+    tileMap.set(photo.id, tile);
   }
 }
 
-/* AGGIORNAMENTO FOTO DA SUPABASE */
+/* AGGIORNAMENTO SUPABASE */
 
 async function refreshPhotos() {
   if (refreshRunning) return;
@@ -325,23 +312,18 @@ async function refreshPhotos() {
       currentPhotoId !== null &&
       !photos.some(p => p.id === currentPhotoId)
     ) {
-      fullscreen.classList.remove("show", "closing");
+      clearTimeout(slideshowTimer);
       currentPhotoId = null;
 
-      if (photos.length > 0 && slideshowStarted) {
-        showNextPhoto();
+      if (animationRunning) {
+        closePhoto(true);
+      } else {
+        photoStage.classList.remove("active", "expanded");
+        startSlideshowIfReady();
       }
     }
 
-    if (photos.length > 0 && !slideshowStarted) {
-      slideshowStarted = true;
-      showNextPhoto();
-    }
-
-    if (photos.length === 0) {
-      fullscreen.classList.remove("show", "closing");
-      currentPhotoId = null;
-    }
+    startSlideshowIfReady();
 
   } catch (error) {
     console.error(error);
@@ -351,74 +333,128 @@ async function refreshPhotos() {
   }
 }
 
-/* PRESENTAZIONE AUTOMATICA */
+function startSlideshowIfReady() {
+  if (photos.length > 0 && !slideshowStarted) {
+    slideshowStarted = true;
+    showNextPhoto();
+  }
+
+  if (photos.length === 0 && !animationRunning) {
+    slideshowStarted = false;
+    clearTimeout(slideshowTimer);
+    photoStage.classList.remove("active", "expanded");
+  }
+}
+
+/* APERTURA FOTO DALLA GRIGLIA */
 
 function showNextPhoto() {
   clearTimeout(slideshowTimer);
 
   if (photos.length === 0) {
-    fullscreen.classList.remove("show", "closing");
-    currentPhotoId = null;
-
-    slideshowTimer = setTimeout(showNextPhoto, 5000);
-    return;
-  }
-
-  if (fullscreen.classList.contains("show")) {
-    fullscreen.classList.remove("show");
-    fullscreen.classList.add("closing");
-
-    slideshowTimer = setTimeout(() => {
-      fullscreen.classList.remove("closing");
-
-      if (photos.length > 0) {
-        displayNextPhoto();
-      } else {
-        showNextPhoto();
-      }
-    }, 800);
-
-  } else {
-    displayNextPhoto();
-  }
-}
-
-/* APERTURA DELLA FOTO SUCCESSIVA */
-
-function displayNextPhoto() {
-  if (photos.length === 0) {
-    showNextPhoto();
+    slideshowStarted = false;
     return;
   }
 
   const index = nextIndex % photos.length;
   const photo = photos[index];
 
-  displayPhoto(photo, index);
-}
-
-/* VISUALIZZAZIONE FOTO */
-
-function displayPhoto(photo, index) {
-  bigPhoto.style.animation = "none";
-  bigPhoto.src = photo.imageUrl;
-
-  currentPhotoId = photo.id;
-
-  fullscreen.classList.remove("closing");
-  fullscreen.classList.add("show");
-
-  void bigPhoto.offsetWidth;
-
-  bigPhoto.style.animation =
-    "photoZoom 20s linear forwards";
-
   nextIndex = (index + 1) % photos.length;
 
-  slideshowTimer = setTimeout(showNextPhoto, 20000);
+  const tile = tileMap.get(photo.id);
+
+  if (!tile) {
+    slideshowTimer = setTimeout(showNextPhoto, 1000);
+    return;
+  }
+
+  const rect = tile.getBoundingClientRect();
+
+  currentOrigin = {
+    left: rect.left,
+    top: rect.top,
+    width: rect.width,
+    height: rect.height
+  };
+
+  currentPhotoId = photo.id;
+  animationRunning = true;
+
+  bigPhoto.src = photo.imageUrl;
+
+  photoStage.classList.remove("expanded");
+
+  photoStage.style.transition = "none";
+  photoStage.style.left = rect.left + "px";
+  photoStage.style.top = rect.top + "px";
+  photoStage.style.width = rect.width + "px";
+  photoStage.style.height = rect.height + "px";
+  photoStage.style.borderRadius = "9px";
+  photoStage.style.backgroundColor = "transparent";
+
+  photoStage.classList.add("active");
+
+  void photoStage.offsetWidth;
+
+  photoStage.style.transition = "";
+
+  requestAnimationFrame(() => {
+    photoStage.style.left = "0px";
+    photoStage.style.top = "0px";
+    photoStage.style.width = window.innerWidth + "px";
+    photoStage.style.height = window.innerHeight + "px";
+    photoStage.style.borderRadius = "0px";
+    photoStage.style.backgroundColor = "#000";
+  });
+
+  slideshowTimer = setTimeout(() => {
+    photoStage.classList.add("expanded");
+
+    slideshowTimer = setTimeout(() => {
+      closePhoto(false);
+    }, HOLD_TIME);
+
+  }, OPEN_TIME);
 }
 
-/* PULSANTE SCHERMO INTERO */
+/* CHIUSURA FOTO VERSO LA SUA CASELLA */
+
+function closePhoto(photoWasDeleted) {
+  clearTimeout(slideshowTimer);
+
+  if (!currentOrigin || !animationRunning) {
+    photoStage.classList.remove("active", "expanded");
+    animationRunning = false;
+    startSlideshowIfReady();
+    return;
+  }
+
+  const origin = currentOrigin;
+
+  photoStage.classList.remove("expanded");
+
+  photoStage.style.left = origin.left + "px";
+  photoStage.style.top = origin.top + "px";
+  photoStage.style.width = origin.width + "px";
+  photoStage.style.height = origin.height + "px";
+  photoStage.style.borderRadius = "9px";
+  photoStage.style.backgroundColor = "transparent";
+
+  slideshowTimer = setTimeout(() => {
+    photoStage.classList.remove("active");
+    animationRunning = false;
+    currentOrigin = null;
+    currentPhotoId = null;
+
+    if (photos.length > 0) {
+      showNextPhoto();
+    } else {
+      startSlideshowIfReady();
+    }
+  }, CLOSE_TIME);
+}
+
+/* SCHERMO INTERO */
 
 document.getElementById("fullscreenButton")
   .addEventListener("click", async () => {
@@ -450,7 +486,7 @@ document.addEventListener("fullscreenchange", () => {
     : "⛶ Schermo intero";
 });
 
-/* AGGIORNAMENTI AUTOMATICI */
+/* AGGIORNAMENTO AUTOMATICO */
 
 setInterval(refreshPhotos, 15000);
 
