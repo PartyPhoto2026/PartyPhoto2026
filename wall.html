@@ -354,11 +354,38 @@ function showNextPhoto() {
   clearTimeout(slideshowTimer);
 
   if (photos.length === 0) {
-    fullscreen.classList.remove("show");
+    fullscreen.classList.remove("show", "closing");
     currentPhotoId = null;
     slideshowTimer = setTimeout(showNextPhoto, 5000);
     return;
   }
+
+  const index = nextIndex % photos.length;
+  const photo = photos[index];
+
+  if (fullscreen.classList.contains("show")) {
+    fullscreen.classList.remove("show");
+    fullscreen.classList.add("closing");
+
+    slideshowTimer = setTimeout(() => {
+      displayPhoto(photo, index);
+    }, 800);
+  } else {
+    displayPhoto(photo, index);
+  }
+}
+
+function displayPhoto(photo, index) {
+  bigPhoto.src = photo.imageUrl;
+  currentPhotoId = photo.id;
+
+  fullscreen.classList.remove("closing");
+  fullscreen.classList.add("show");
+
+  nextIndex = (index + 1) % photos.length;
+
+  slideshowTimer = setTimeout(showNextPhoto, 20000);
+}  }
 
   const index = nextIndex % photos.length;
   const photo = photos[index];
