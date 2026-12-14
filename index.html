@@ -1,0 +1,117 @@
+
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Party Photo</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: white;
+      font-family: Arial, sans-serif;
+      color: #222;
+      text-align: center;
+    }
+    main {
+      width: 100%;
+      max-width: 420px;
+      padding: 30px 24px;
+    }
+    h1 { font-size: 30px; margin-bottom: 12px; }
+    p { color: #666; line-height: 1.5; }
+    input, button {
+      width: 100%;
+      padding: 15px;
+      margin-top: 16px;
+      border-radius: 9px;
+      font-size: 16px;
+    }
+    button {
+      border: 0;
+      background: #222;
+      color: white;
+      cursor: pointer;
+    }
+    button:disabled { opacity: .5; }
+    #status { min-height: 24px; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Carica la tua foto</h1>
+    <p>Condividi con noi un ricordo della festa!</p>
+
+    <form id="uploadForm">
+      <input id="photo" type="file" accept="image/*" capture="environment" required>
+      <button id="sendButton" type="submit">Invia la foto</button>
+    </form>
+    <p id="status"></p>
+  </main>
+
+  <script type="module">
+    import { createClient } from
+      "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
+
+    const SUPABASE_URL = "https://qpnitoifqtvtdwteajkz.supabase.co";
+    const SUPABASE_KEY = "sb_publishable_t8xzt-HUNievvMAGH8u4pg_4H2UJ7qb";
+
+    const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
+
+    const form = document.getElementById("uploadForm");
+    const photoInput = document.getElementById("photo");
+    const status = document.getElementById("status");
+    const button = document.getElementById("sendButton");
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+
+      const file = photoInput.files[0];
+      if (!file) return;
+
+      if (!file.type.startsWith("image/")) {
+        status.textContent = "Seleziona un'immagine valida.";
+        return;
+      }
+
+      if (file.size > 10 * 1024 * 1024) {
+        status.textContent = "La foto deve essere inferiore a 10 MB.";
+        return;
+      }
+
+      button.disabled = true;
+      status.textContent = "Caricamento in corso...";
+
+      try {
+        const extension = file.name.split(".").pop().toLowerCase();
+        const path = `${crypto.randomUUID()}.${extension}`;
+
+        const { error: uploadError } = await supabase.storage
+          .from("party-photos")
+          .upload(path, file, { contentType: file.type });
+
+        if (uploadError) throw uploadError;
+
+        const { error: insertError } = await supabase
+          .from("photos")
+          .insert({ url: path });
+
+        if (insertError) throw insertError;
+
+        status.textContent = "Foto inviata! Grazie ❤️";
+        form.reset();
+      } catch (error) {
+        console.error(error);
+        status.textContent = "Errore durante l'invio. Riprova.";
+      } finally {
+        button.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
