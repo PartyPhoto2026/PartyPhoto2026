@@ -92,12 +92,49 @@ header h1 {
   display: none;
   align-items: center;
   justify-content: center;
+  opacity: 0;
 }
 
 #fullscreen.show {
   display: flex;
-  animation: appear .7s ease;
+  animation: photoOpen 1s ease forwards;
 }
+
+#fullscreen.closing {
+  display: flex;
+  animation: photoClose 1s ease forwards;
+}
+
+#bigPhoto {
+  animation: photoZoom 20s linear forwards;
+}
+
+@keyframes photoOpen {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes photoClose {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes photoZoom {
+  from {
+    transform: scale(1);
+  }
+  to {
+    transform: scale(1.06);
+  }
+}}
 
 #bigPhoto {
   width: 100%;
