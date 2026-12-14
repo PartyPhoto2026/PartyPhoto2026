@@ -1,0 +1,331 @@
+
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Party Photo - Admin</title>
+
+  <style>
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: 25px;
+      background: #f4f4f4;
+      color: #222;
+      font-family: Arial, sans-serif;
+    }
+
+    main {
+      max-width: 1000px;
+      margin: auto;
+    }
+
+    h1 { text-align: center; }
+
+    .panel {
+      background: white;
+      padding: 22px;
+      border-radius: 12px;
+      margin: 20px 0;
+    }
+
+    input, button {
+      width: 100%;
+      padding: 13px;
+      margin: 7px 0;
+      font-size: 16px;
+      border-radius: 7px;
+    }
+
+    input { border: 1px solid #ccc; }
+
+    button {
+      border: 0;
+      background: #222;
+      color: white;
+      cursor: pointer;
+    }
+
+    button:disabled {
+      opacity: .5;
+      cursor: not-allowed;
+    }
+
+    .approve { background: #168447; }
+    .delete { background: #c62828; }
+    .logout { background: #666; }
+
+    #status {
+      text-align: center;
+      min-height: 24px;
+    }
+
+    #photos {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 18px;
+    }
+
+    .photo-card {
+      background: white;
+      padding: 12px;
+      border-radius: 10px;
+      overflow: hidden;
+    }
+
+    .photo-card img {
+      width: 100%;
+      height: 240px;
+      object-fit: contain;
+      background: #eee;
+      border-radius: 7px;
+    }
+
+    .photo-card p {
+      font-size: 14px;
+      color: #666;
+    }
+
+    .hidden { display: none; }
+  </style>
+</head>
+
+<body>
+<main>
+
+  <h1>Party Photo - Amministrazione</h1>
+
+  <section id="loginPanel" class="panel">
+    <h2>Accedi</h2>
+
+    <input
+      id="email"
+      type="email"
+      placeholder="Email"
+      autocomplete="username"
+    >
+
+    <input
+      id="password"
+      type="password"
+      placeholder="Password"
+      autocomplete="current-password"
+    >
+
+    <button id="loginButton">Accedi</button>
+  </section>
+
+  <section id="adminPanel" class="hidden">
+
+    <div class="panel">
+      <h2>Gestione fotografie</h2>
+      <button id="refreshButton">Aggiorna fotografie</button>
+      <button id="logoutButton" class="logout">Esci</button>
+    </div>
+
+    <div id="photos"></div>
+
+  </section>
+
+  <p id="status"></p>
+
+</main>
+
+<script type="module">
+  import { createClient } from
+    "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
+
+  const SUPABASE_URL =
+    "https://qpnitoifqtvtdwteajkz.supabase.co";
+
+  const SUPABASE_KEY =
+    "sb_publishable_t8xzt-HUNievvMAGH8u4pg_4H2UJ7qb";
+
+  const supabase = createClient(
+    SUPABASE_URL,
+    SUPABASE_KEY
+  );
+
+  const loginPanel = document.getElementById("loginPanel");
+  const adminPanel = document.getElementById("adminPanel");
+  const status = document.getElementById("status");
+  const photosContainer = document.getElementById("photos");
+
+  function showStatus(message) {
+    status.textContent = message;
+  }
+
+  async function showPhotos() {
+    showStatus("Caricamento fotografie...");
+    photosContainer.innerHTML = "";
+
+    const { data: photos, error } = await supabase
+      .from("photos")
+      .select("*")
+      .order("created_at", { ascending: false });
+
+    if (error) {
+      showStatus("Errore: " + error.message);
+      return;
+    }
+
+    if (!photos || photos.length === 0) {
+      showStatus("Non ci sono ancora fotografie.");
+      return;
+    }
+
+    for (const photo of photos) {
+      const { data: signedData, error: signedError } =
+        await supabase.storage
+          .from("party-photos")
+          .createSignedUrl(photo.url, 3600);
+
+      if (signedError) {
+        console.error(signedError);
+        continue;
+      }
+
+      const card = document.createElement("div");
+      card.className = "photo-card";
+
+      const img = document.createElement("img");
+      img.src = signedData.signedUrl;
+      img.alt = "Foto caricata";
+
+      const date = document.createElement("p");
+      date.textContent =
+        new Date(photo.created_at).toLocaleString("it-IT");
+
+      const state = document.createElement("p");
+      state.textContent = photo.approved
+        ? "Stato: APPROVATA"
+        : "Stato: IN ATTESA";
+
+      card.append(img, date, state);
+
+      if (!photo.approved) {
+        const approveButton = document.createElement("button");
+        approveButton.className = "approve";
+        approveButton.textContent = "Approva foto";
+
+        approveButton.addEventListener("click", async () => {
+          approveButton.disabled = true;
+
+          const { error } = await supabase
+            .from("photos")
+            .update({ approved: true })
+            .eq("id", photo.id);
+
+          if (error) {
+            showStatus("Errore approvazione: " + error.message);
+            approveButton.disabled = false;
+            return;
+          }
+
+          await showPhotos();
+        });
+
+        card.appendChild(approveButton);
+      }
+
+      const deleteButton = document.createElement("button");
+      deleteButton.className = "delete";
+      deleteButton.textContent = "Elimina foto";
+
+      deleteButton.addEventListener("click", async () => {
+        if (!confirm("Vuoi eliminare definitivamente questa foto?")) {
+          return;
+        }
+
+        deleteButton.disabled = true;
+        showStatus("Eliminazione in corso...");
+
+        const { error: deleteRowError } = await supabase
+          .from("photos")
+          .delete()
+          .eq("id", photo.id);
+
+        if (deleteRowError) {
+          showStatus("Errore eliminazione: " + deleteRowError.message);
+          deleteButton.disabled = false;
+          return;
+        }
+
+        const { error: deleteFileError } = await supabase.storage
+          .from("party-photos")
+          .remove([photo.url]);
+
+        if (deleteFileError) {
+          showStatus(
+            "Riga eliminata, ma errore nella cancellazione del file: " +
+            deleteFileError.message
+          );
+          return;
+        }
+
+        await showPhotos();
+      });
+
+      card.appendChild(deleteButton);
+      photosContainer.appendChild(card);
+    }
+
+    showStatus("Fotografie caricate.");
+  }
+
+  async function updateInterface() {
+    const { data: { session } } = await supabase.auth.getSession();
+
+    if (session) {
+      loginPanel.classList.add("hidden");
+      adminPanel.classList.remove("hidden");
+      await showPhotos();
+    } else {
+      loginPanel.classList.remove("hidden");
+      adminPanel.classList.add("hidden");
+      photosContainer.innerHTML = "";
+    }
+  }
+
+  document.getElementById("loginButton").addEventListener("click", async () => {
+    const email = document.getElementById("email").value.trim();
+    const password = document.getElementById("password").value;
+
+    showStatus("Accesso in corso...");
+
+    const { error } = await supabase.auth.signInWithPassword({
+      email,
+      password
+    });
+
+    if (error) {
+      showStatus("Errore accesso: " + error.message);
+      return;
+    }
+
+    await updateInterface();
+  });
+
+  document.getElementById("refreshButton").addEventListener(
+    "click", showPhotos
+  );
+
+  document.getElementById("logoutButton").addEventListener(
+    "click", async () => {
+      await supabase.auth.signOut();
+      await updateInterface();
+      showStatus("Hai effettuato la disconnessione.");
+    }
+  );
+
+  supabase.auth.onAuthStateChange(() => {
+    updateInterface();
+  });
+
+  await updateInterface();
+</script>
+
+</body>
+</html>
