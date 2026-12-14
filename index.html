@@ -107,7 +107,7 @@
         form.reset();
       } catch (error) {
         console.error(error);
-        status.textContent = "Errore durante l'invio. Riprova.";
+        status.textContent = "Errore: " + (error.message || String(error));
       } finally {
         button.disabled = false;
       }
